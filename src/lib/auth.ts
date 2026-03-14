@@ -12,25 +12,37 @@ export const authOptions: NextAuthOptions = {
         password: { label: 'パスワード', type: 'password' },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) return null
+        try {
+          if (!credentials?.email || !credentials?.password) return null
 
-        const staff = await prisma.staff.findUnique({
-          where: { email: credentials.email },
-          include: { hotel: true },
-        })
-        if (!staff) return null
+          const staff = await prisma.staff.findUnique({
+            where: { email: credentials.email },
+            include: { hotel: true },
+          })
+          if (!staff) {
+            console.log('[Auth] User not found:', credentials.email)
+            return null
+          }
 
-        const isValid = await compare(credentials.password, staff.passwordHash)
-        if (!isValid) return null
+          const isValid = await compare(credentials.password, staff.passwordHash)
+          if (!isValid) {
+            console.log('[Auth] Invalid password for:', credentials.email)
+            return null
+          }
 
-        return {
-          id: staff.id,
-          email: staff.email,
-          name: staff.name,
-          role: staff.role,
-          hotelId: staff.hotelId,
-          hotelName: staff.hotel.name,
-          position: staff.position,
+          console.log('[Auth] Login success:', staff.email, staff.role)
+          return {
+            id: staff.id,
+            email: staff.email,
+            name: staff.name,
+            role: staff.role,
+            hotelId: staff.hotelId,
+            hotelName: staff.hotel.name,
+            position: staff.position,
+          }
+        } catch (error) {
+          console.error('[Auth] Error:', error)
+          return null
         }
       },
     }),
@@ -63,4 +75,5 @@ export const authOptions: NextAuthOptions = {
   session: {
     strategy: 'jwt',
   },
+  debug: process.env.NODE_ENV !== 'production',
 }

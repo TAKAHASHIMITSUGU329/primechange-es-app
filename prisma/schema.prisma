@@ -1,0 +1,145 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ホテル ───
+model Hotel {
+  id        String   @id @default(cuid())
+  key       String   @unique // "daiwa_osaki" etc.
+  name      String
+  phase     String   @default("P1")
+  roomCount Int      @default(0)
+  tier      String   @default("良好") // 優秀/良好/概ね良好/要改善
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  staff        Staff[]
+  metrics      HotelMetrics[]
+}
+
+// ─── スタッフ ───
+model Staff {
+  id               String   @id @default(cuid())
+  hotelId          String
+  hotel            Hotel    @relation(fields: [hotelId], references: [id])
+  name             String
+  email            String   @unique
+  passwordHash     String
+  position         String   @default("MAID") // MAID, CHECKER, MANAGER, SUPERVISOR
+  payType          String   @default("時給")
+  employmentStatus String   @default("ACTIVE") // ACTIVE, INACTIVE, LEFT
+  role             String   @default("STAFF") // STAFF, MANAGER, EXECUTIVE
+  joinDate         DateTime @default(now())
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  performances     StaffPerformance[]
+  surveyResponses  SurveyResponse[]
+  sentCards        ThanksCard[]       @relation("SentCards")
+  receivedCards    ThanksCard[]       @relation("ReceivedCards")
+  createdSurveys   Survey[]
+}
+
+// ─── ESアンケート ───
+model Survey {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @default("")
+  targetMonth String   // "2026-03" format
+  status      String   @default("DRAFT") // DRAFT, ACTIVE, CLOSED
+  createdById String
+  createdBy   Staff    @relation(fields: [createdById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  questions   SurveyQuestion[]
+  responses   SurveyResponse[]
+}
+
+model SurveyQuestion {
+  id           String   @id @default(cuid())
+  surveyId     String
+  survey       Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  questionText String
+  questionType String   @default("RATING_5") // RATING_5, FREE_TEXT, SINGLE_CHOICE
+  category     String   // 仕事満足度, 人間関係, 待遇, 成長機会, 職場環境
+  sortOrder    Int      @default(0)
+
+  answers      SurveyAnswer[]
+}
+
+model SurveyResponse {
+  id          String   @id @default(cuid())
+  surveyId    String
+  survey      Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  staffId     String
+  staff       Staff    @relation(fields: [staffId], references: [id])
+  isAnonymous Boolean  @default(false)
+  submittedAt DateTime @default(now())
+
+  answers     SurveyAnswer[]
+
+  @@unique([surveyId, staffId])
+}
+
+model SurveyAnswer {
+  id           String          @id @default(cuid())
+  responseId   String
+  response     SurveyResponse  @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  questionId   String
+  question     SurveyQuestion  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  ratingValue  Int?
+  textValue    String?
+}
+
+// ─── サンクスカード ───
+model ThanksCard {
+  id          String   @id @default(cuid())
+  fromStaffId String
+  fromStaff   Staff    @relation("SentCards", fields: [fromStaffId], references: [id])
+  toStaffId   String
+  toStaff     Staff    @relation("ReceivedCards", fields: [toStaffId], references: [id])
+  message     String
+  category    String   @default("OTHER") // TEAMWORK, QUALITY, INITIATIVE, KINDNESS, OTHER
+  points      Int      @default(1)
+  createdAt   DateTime @default(now())
+}
+
+// ─── パフォーマンス連携 ───
+model StaffPerformance {
+  id           String @id @default(cuid())
+  staffId      String
+  staff        Staff  @relation(fields: [staffId], references: [id])
+  month        String // "2026-03" format
+  roomsCleaned Int    @default(0)
+  totalDays    Int    @default(0)
+  absenceDays  Int    @default(0)
+  totalHours   Float  @default(0)
+  claimsCount  Int    @default(0)
+  roomsPerDay  Float  @default(0)
+
+  @@unique([staffId, month])
+}
+
+// ─── ホテル月次指標 ───
+model HotelMetrics {
+  id                String @id @default(cuid())
+  hotelId           String
+  hotel             Hotel  @relation(fields: [hotelId], references: [id])
+  month             String // "2026-03" format
+  reviewScore       Float  @default(0)
+  reviewCount       Int    @default(0)
+  cleaningIssueRate Float  @default(0)
+  occupancyRate     Float  @default(0)
+  revenue           Float  @default(0)
+  staffCount        Int    @default(0)
+  safetyCheckScore  Float  @default(0)
+  esIndex           Float? // アンケートから算出
+
+  @@unique([hotelId, month])
+}
